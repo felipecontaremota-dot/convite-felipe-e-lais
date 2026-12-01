@@ -78,10 +78,15 @@ async function backend(
         );
       }
       await route.fulfill({ json: data });
-    } catch {
+    } catch (error) {
       await route.fulfill({
         status: 400,
-        json: { message: "controlled failure", code: "P0001" },
+        json: {
+          message: String(error).includes("after configuration changed")
+            ? "after configuration changed"
+            : "controlled failure",
+          code: "P0001",
+        },
       });
     }
   });
@@ -355,4 +360,41 @@ test("advancing client clock cannot grant access; server release appears without
   await expect(
     page.getByText("Rua restrita de teste 123", { exact: true }),
   ).toBeVisible();
+});
+
+test("open editor preserves its expected version across revalidation and cannot restore revoked grants", async ({
+  page,
+}) => {
+  await admin(page);
+  await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Configurar espaço", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Configurar espaço",
+    exact: true,
+  });
+  await dialog
+    .getByLabel("Mensagem de apresentação", { exact: true })
+    .fill("Rascunho não salvo");
+  save({ ...values(), name: "Nome remoto", guest_ids: [] });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page
+      .locator('[data-theme-nav="true"]')
+      .filter({ hasText: "Nome remoto" })
+      .first(),
+  ).toHaveCount(1);
+  await dialog
+    .getByRole("button", { name: "Salvar configuração", exact: true })
+    .click();
+  await expect(dialog).toContainText(
+    "A configuração mudou. Atualize antes de salvar.",
+  );
+  await expect(
+    dialog.getByLabel("Mensagem de apresentação", { exact: true }),
+  ).toHaveValue("Rascunho não salvo");
+  expect(current().name).toBe("Nome remoto");
+  expect(current().management.guest_ids).toEqual([]);
+  expect(current().message).toBe(values().message);
 });

@@ -48,6 +48,7 @@ Riscos residuais: funções privilegiadas exigem os predicados testados; altera�
 - Após inspeção visual, os rótulos longos do novo formulário passaram a usar o modo vertical opcional do Choice existente. O padrão dos demais consumidores permanece igual. Os **8 cenários After foram repetidos e aprovados**, incluindo nome com 32 caracteres em 320 px e limites internos dos controles.
 - Lint, TypeScript, build web e test:export novamente aprovados após esse ajuste.
 - Teste nativo da exportação: bootstrap antes do beforeinstallprompt/React, evento confiável cancelado, zero erros de instalabilidade e service worker controlador.
+- Regressão adicional de concorrência no frontend: reproduzida a sobrescrita de revogação após revalidação com formulário aberto; a versão esperada agora permanece a da abertura. O teste verifica rejeição da gravação antiga, preservação do rascunho e manutenção dos acessos revogados, sem alterar banco de produção.
 - `git diff --check`: aprovado.
 
 Capturas em 320, 390, 768 e 1280 px foram inspecionadas: navegação, formulário, seleção, programação e pré-visualização. O Google Maps externo é bloqueado no ambiente; a URL/integração foi validada, mas não se afirma carregamento real do serviço externo. Não houve teste em dispositivo físico.

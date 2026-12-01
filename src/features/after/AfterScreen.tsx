@@ -57,7 +57,8 @@ function Editor({
   const app = useApp(),
     after = useAfter(),
     feedback = useFeedback();
-  const [name, setName] = useState(initial.name),
+  const [expectedVersion] = useState(initial.version),
+    [name, setName] = useState(initial.name),
     [message, setMessage] = useState(initial.message),
     [address, setAddress] = useState(initial.address || ""),
     [location, setLocation] = useState(initial.location_url || ""),
@@ -281,7 +282,7 @@ function Editor({
                   );
                 }
               }
-              await saveAfter(initial.version, {
+              await saveAfter(expectedVersion, {
                 name: name.trim(),
                 message,
                 address: draft.address,

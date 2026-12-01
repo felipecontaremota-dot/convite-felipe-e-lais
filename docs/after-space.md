@@ -12,7 +12,7 @@ A programação usa America/Sao_Paulo na interface e timestamptz/relógio do Pos
 
 ## Persistência e segurança
 
-`after_private.settings` e `after_private.allowed_guests` têm RLS e nenhum acesso direto pelos papéis da API. `after_snapshot` retorna null para convidados sem autorização; `after_save` exige ADMIN do evento e versão esperada. O salvamento e os vínculos são atômicos; edições concorrentes não se sobrescrevem silenciosamente. A leitura mantém a autorização e o conteúdo na mesma versão da configuração.
+`after_private.settings` e `after_private.allowed_guests` têm RLS e nenhum acesso direto pelos papéis da API. `after_snapshot` retorna null para convidados sem autorização; `after_save` exige ADMIN do evento e versão esperada. O salvamento e os vínculos são atômicos; edições concorrentes não se sobrescrevem silenciosamente. O formulário mantém a versão de sua abertura mesmo quando a consulta é revalidada, impedindo que um rascunho antigo restaure autorizações já revogadas em outra janela. A leitura mantém a autorização e o conteúdo na mesma versão da configuração.
 
 O frontend usa consulta própria em memória, com chave de sessão/perfil e coleta imediata ao perder observadores. O conteúdo não integra app_snapshot, armazenamento local, fila offline ou precache. Offline e falha de autorização retiram o conteúdo. Revalidação ocorre a cada 30 segundos enquanto visível e ao retornar à janela. Revogação impede imediatamente novas consultas no servidor; a interface reflete a mudança na próxima revalidação.
 
