@@ -1,3 +1,4 @@
+import { AfterProvider } from "../src/features/after/AfterProvider";
 import { GuestActivityTracker } from "../src/features/activity/GuestActivityTracker";
 import { PartyProvider } from "../src/features/weddingParty/PartyProvider";
 import { ProfileConfirmationGate } from "../src/features/guests/ProfileConfirmationGate";
@@ -18,20 +19,22 @@ export default function Layout() {
   return (
     <QueryClientProvider client={query}>
       <AppProvider>
-        <GuestActivityTracker />
-        <InstallProvider>
-          <FxToastProvider>
-            <ThemeStyles />
-            <PartyProvider>
-              <MessageCenterProvider>
-                <Stack screenOptions={{ headerShown: false }} />
-                <FloatingMessages />
-                <FloatingAdminMessages />
-                <ProfileConfirmationGate />
-              </MessageCenterProvider>
-            </PartyProvider>
-          </FxToastProvider>
-        </InstallProvider>
+        <AfterProvider>
+          <GuestActivityTracker />
+          <InstallProvider>
+            <FxToastProvider>
+              <ThemeStyles />
+              <PartyProvider>
+                <MessageCenterProvider>
+                  <Stack screenOptions={{ headerShown: false }} />
+                  <FloatingMessages />
+                  <FloatingAdminMessages />
+                  <ProfileConfirmationGate />
+                </MessageCenterProvider>
+              </PartyProvider>
+            </FxToastProvider>
+          </InstallProvider>
+        </AfterProvider>
       </AppProvider>
     </QueryClientProvider>
   );

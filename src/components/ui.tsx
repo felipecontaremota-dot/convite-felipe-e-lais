@@ -1,3 +1,4 @@
+import { useAfter } from "../features/after/AfterProvider";
 import { HomeProposalVideo, type ProposalSlots } from "./HomeProposalVideo";
 import { CompactCountdown } from "./WeddingCountdown";
 import { WEDDING_START } from "../features/countdown/domain";
@@ -187,13 +188,15 @@ export function Choice<T extends string>({
   value,
   options,
   onChange,
+  stacked = false,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
+  stacked?: boolean;
 }) {
   return (
-    <View style={styles.row}>
+    <View style={stacked ? { gap: 12 } : styles.row}>
       {options.map((option) => (
         <Pressable
           key={option.value}
@@ -202,7 +205,11 @@ export function Choice<T extends string>({
           accessibilityState={{ checked: value === option.value }}
           aria-checked={value === option.value}
           onPress={() => onChange(option.value)}
-          style={[styles.nav, value === option.value && styles.selected]}
+          style={[
+            styles.nav,
+            stacked && { width: "100%", maxWidth: "100%" },
+            value === option.value && styles.selected,
+          ]}
         >
           <Text
             style={[styles.text, value === option.value && styles.selectedText]}
@@ -331,6 +338,7 @@ export function Screen({
   children: React.ReactNode;
 }) {
   const app = useApp();
+  const after = useAfter();
   const pathname = usePathname();
   const focused = useIsFocused();
   const messageCenter = useMessageCenter();
@@ -384,75 +392,85 @@ export function Screen({
       ) : null}
       {section && !guard ? (
         <View style={styles.row}>
-          {nav[section].map(([label, path]) => (
-            <Pressable
-              key={path}
-              {...(Platform.OS === "web"
-                ? { dataSet: { themeNav: "true" } }
-                : {})}
-              accessibilityRole={
-                Platform.OS === "web" &&
-                section === "admin" &&
-                path === "/gestao-mensagens"
-                  ? "button"
-                  : "link"
-              }
-              aria-haspopup={
-                Platform.OS === "web" &&
-                section === "admin" &&
-                path === "/gestao-mensagens"
-                  ? "dialog"
-                  : undefined
-              }
-              aria-expanded={
-                Platform.OS === "web" &&
-                section === "admin" &&
-                path === "/gestao-mensagens"
-                  ? messageCenter.open
-                  : undefined
-              }
-              accessibilityLabel={
-                section === "admin" &&
-                path === "/gestao-mensagens" &&
-                unreadMessages(app.data) > 0
-                  ? `Mensagens, ${unreadMessages(app.data)} não lidas.`
-                  : undefined
-              }
-              accessibilityState={{ selected: pathname === path }}
-              aria-current={pathname === path ? "page" : undefined}
-              onPress={() => {
-                if (
+          {nav[section]
+            .flatMap((item) => [
+              item,
+              ...(((section === "guest" && item[1] === "/como-chegar") ||
+                (section === "admin" && item[1] === "/configuracao")) &&
+              (section === "admin" || after.content)
+                ? [[after.content?.name || "Airbnb", "/after"]]
+                : []),
+            ])
+            .map(([label, path]) => (
+              <Pressable
+                key={path}
+                {...(Platform.OS === "web"
+                  ? { dataSet: { themeNav: "true" } }
+                  : {})}
+                accessibilityRole={
                   Platform.OS === "web" &&
                   section === "admin" &&
                   path === "/gestao-mensagens"
-                )
-                  messageCenter.show();
-                else router.push(path as never);
-              }}
-              style={[
-                styles.nav,
-                section === "ceremonial" &&
-                  path === "/dia-do-evento" && {
-                    borderColor: theme.colors.primary,
-                    backgroundColor: theme.colors.wash,
-                  },
-                pathname === path && styles.selected,
-              ]}
-            >
-              <Text
+                    ? "button"
+                    : "link"
+                }
+                aria-haspopup={
+                  Platform.OS === "web" &&
+                  section === "admin" &&
+                  path === "/gestao-mensagens"
+                    ? "dialog"
+                    : undefined
+                }
+                aria-expanded={
+                  Platform.OS === "web" &&
+                  section === "admin" &&
+                  path === "/gestao-mensagens"
+                    ? messageCenter.open
+                    : undefined
+                }
+                accessibilityLabel={
+                  section === "admin" &&
+                  path === "/gestao-mensagens" &&
+                  unreadMessages(app.data) > 0
+                    ? `Mensagens, ${unreadMessages(app.data)} não lidas.`
+                    : undefined
+                }
+                accessibilityState={{ selected: pathname === path }}
+                aria-current={pathname === path ? "page" : undefined}
+                onPress={() => {
+                  if (
+                    Platform.OS === "web" &&
+                    section === "admin" &&
+                    path === "/gestao-mensagens"
+                  )
+                    messageCenter.show();
+                  else router.push(path as never);
+                }}
                 style={[
-                  styles.small,
-                  { color: theme.colors.secondary },
-                  pathname === path && styles.selectedText,
+                  styles.nav,
+                  path === "/after" && { maxWidth: "100%" },
+                  section === "ceremonial" &&
+                    path === "/dia-do-evento" && {
+                      borderColor: theme.colors.primary,
+                      backgroundColor: theme.colors.wash,
+                    },
+                  pathname === path && styles.selected,
                 ]}
               >
-                {label}
-              </Text>
-              {section === "admin" && path === "/gestao-mensagens" ? (
-                <UnreadBadge count={unreadMessages(app.data)} />
-              ) : null}
-            </Pressable>
-          ))}
+                <Text
+                  style={[
+                    styles.small,
+                    { color: theme.colors.secondary },
+                    pathname === path && styles.selectedText,
+                  ]}
+                >
+                  {label}
+                </Text>
+                {section === "admin" && path === "/gestao-mensagens" ? (
+                  <UnreadBadge count={unreadMessages(app.data)} />
+                ) : null}
+              </Pressable>
+            ))}
           {section === "guest" || section === "ceremonial" ? (
             <InstallAppButton navStyle={styles.nav} textStyle={styles.small} />
           ) : null}

@@ -6,7 +6,13 @@ import { Button, useFeedback } from "../../components/ui";
 import type { WeddingEvent } from "../../types/domain";
 import { openExternal, shareText } from "../../utils/externalLinks";
 import { locationChoices } from "./locationNavigation";
-export function GuestLocationActions({ event }: { event?: WeddingEvent }) {
+export function GuestLocationActions({
+  event,
+  locationUrl,
+}: {
+  event?: WeddingEvent;
+  locationUrl?: string | null;
+}) {
   const [choosing, setChoosing] = useState(false);
   const feedback = useFeedback();
   const trigger = useRef<HTMLElement | null>(null);
@@ -27,7 +33,7 @@ export function GuestLocationActions({ event }: { event?: WeddingEvent }) {
       });
     };
   }, [choosing]);
-  const choices = event ? locationChoices(event) : [];
+  const choices = event ? locationChoices(event, locationUrl) : [];
   return (
     <>
       <Button

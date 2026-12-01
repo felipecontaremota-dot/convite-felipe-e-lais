@@ -72,8 +72,14 @@ export async function nativeMapOptions(
   );
 }
 
-export function mapsEmbedUrl(event: WeddingEvent, key?: string) {
-  const place = [event.venue_name, event.address].filter(Boolean).join(", ");
+export function mapsEmbedUrl(
+  event: WeddingEvent,
+  key?: string,
+  placeOverride?: string,
+) {
+  const place =
+    placeOverride ||
+    [event.venue_name, event.address].filter(Boolean).join(", ");
   return key?.trim() && place
     ? `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(key.trim())}&q=${encodeURIComponent(place)}`
     : null;

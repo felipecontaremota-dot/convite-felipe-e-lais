@@ -1,3 +1,4 @@
+import { useAfter } from "../after/AfterProvider";
 import { useEffect, useRef } from "react";
 import { usePathname } from "expo-router";
 import { randomUUID } from "expo-crypto";
@@ -8,6 +9,7 @@ import { activityRoutes } from "./domain";
 // One document-level tracker, not a listener on each Screen or render.
 export function GuestActivityTracker() {
   const app = useApp();
+  const after = useAfter();
   const path = usePathname();
   const last = useRef("");
   const guest = app.data?.profile_confirmation?.confirmed_at
@@ -15,7 +17,7 @@ export function GuestActivityTracker() {
     : null;
   useEffect(() => {
     if (app.loading) return;
-    const key = `${app.scope}:${path}`;
+    const key = `${app.scope}:${path}${path === "/after" ? `:${guest}` : ""}`;
     if (last.current === key) return;
     if (app.data?.role !== "GUEST") {
       last.current = "";
@@ -23,12 +25,13 @@ export function GuestActivityTracker() {
     }
     // Wait for individual identification; never choose a roster member here.
     if (!guest) return;
+    if (path === "/after" && !after.content) return;
     last.current = key;
-    if (app.online && !app.isDemo && activityRoutes[path])
-      void recordGuestActivity(activityRoutes[path]!, randomUUID()).catch(
-        () => undefined,
-      );
+    const kind = path === "/after" ? "AFTER" : activityRoutes[path];
+    if (app.online && !app.isDemo && kind)
+      void recordGuestActivity(kind, randomUUID()).catch(() => undefined);
   }, [
+    after.content,
     app.loading,
     app.scope,
     app.data?.role,

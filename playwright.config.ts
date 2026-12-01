@@ -17,6 +17,7 @@ export default defineConfig({
     {
       name: "demo",
       testIgnore: [
+        "after-space.spec.ts",
         "ten-day-reminder.spec.ts",
         "guest-activity.spec.ts",
         "staff-and-pin.spec.ts",
@@ -34,6 +35,7 @@ export default defineConfig({
     {
       name: "auth",
       testMatch: [
+        "after-space.spec.ts",
         "ten-day-reminder.spec.ts",
         "guest-activity.spec.ts",
         "staff-and-pin.spec.ts",

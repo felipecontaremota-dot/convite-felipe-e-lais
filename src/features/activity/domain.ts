@@ -8,7 +8,8 @@ export type ActivityKind =
   | "CONVITES"
   | "LOCAL"
   | "INFORMACOES"
-  | "LOGOUT";
+  | "LOGOUT"
+  | "AFTER";
 export interface GuestActivity {
   id: string;
   event_id: string;
@@ -27,6 +28,7 @@ export interface GuestActivity {
   device: string | null;
   ip: string | null;
   editable: boolean;
+  screen_name?: string | null;
 }
 export interface ActivityCursor {
   at: string;
@@ -122,7 +124,7 @@ export function activitySentence(a: GuestActivity) {
       ? ` acessou o convite${access ? ` ${access}` : ""}`
       : a.kind === "LOGOUT"
         ? " saiu do dispositivo"
-        : ` acessou a tela ${a.kind === "INFORMACOES" ? "INFORMAÇÕES" : a.kind}`;
+        : ` acessou a tela ${a.kind === "AFTER" ? (a.screen_name || "AFTER").toLocaleUpperCase("pt-BR") : a.kind === "INFORMACOES" ? "INFORMAÇÕES" : a.kind}`;
   return {
     prefix: "",
     subject,
@@ -165,6 +167,7 @@ const activitySchema = z.object({
     "LOCAL",
     "INFORMACOES",
     "LOGOUT",
+    "AFTER",
   ]),
   historical: z.boolean(),
   guest_id: z.string().uuid().nullable(),
@@ -179,6 +182,7 @@ const activitySchema = z.object({
   device: optionalText,
   ip: optionalText,
   editable: z.boolean(),
+  screen_name: z.string().nullable().optional(),
 });
 const activityPageSchema = z.object({
   items: z.array(activitySchema).max(20),

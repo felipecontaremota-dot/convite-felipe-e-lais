@@ -30,15 +30,25 @@ export function LocationScreen({
 export function LocationCard({
   event,
   onCopied,
+  showLogo = true,
+  locationUrl,
+  mapTitle,
+  mapEnabled = true,
+  mapQuery,
 }: {
   event?: WeddingEvent;
   onCopied: () => void;
+  showLogo?: boolean;
+  locationUrl?: string | null;
+  mapTitle?: string;
+  mapEnabled?: boolean;
+  mapQuery?: string;
 }) {
   const feedback = useFeedback();
   const links = event ? transportLinks(event) : null;
   return (
     <Card>
-      <VenueLogo />
+      {showLogo ? <VenueLogo /> : null}
       <Text accessibilityRole="header" style={styles.heading}>
         {event?.venue_name || "Local a definir"}
       </Text>
@@ -46,8 +56,10 @@ export function LocationCard({
         {event?.address ||
           "O endereço será informado aqui quando estiver confirmado."}
       </Text>
-      <LocationPreview event={event} />
-      <GuestLocationActions event={event} />
+      {mapEnabled ? (
+        <LocationPreview event={event} title={mapTitle} query={mapQuery} />
+      ) : null}
+      <GuestLocationActions event={event} locationUrl={locationUrl} />
       {links?.gps ? (
         <Button
           secondary
@@ -77,15 +89,24 @@ export function LocationCard({
   );
 }
 
-function LocationPreview({ event }: { event?: WeddingEvent }) {
+function LocationPreview({
+  event,
+  title = "Mapa do local da celebração",
+  query,
+}: {
+  event?: WeddingEvent;
+  title?: string;
+  query?: string;
+}) {
   if (!event) return null;
   const src = mapsEmbedUrl(
     event,
     process.env.EXPO_PUBLIC_GOOGLE_MAPS_EMBED_API_KEY,
+    query,
   );
   return Platform.OS === "web" && src
     ? React.createElement("iframe", {
-        title: "Mapa do local da celebração",
+        title,
         src,
         loading: "lazy",
         referrerPolicy: "strict-origin-when-cross-origin",

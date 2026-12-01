@@ -1,0 +1,358 @@
+import { test, expect, type Page } from "@playwright/test";
+import { TestPostgres } from "../support/postgres";
+import { ticketFixture } from "../support/ticket-fixture";
+const db = new TestPostgres();
+let f: ReturnType<typeof ticketFixture>;
+const values = () => ({
+  name: "Airbnb",
+  message: "Mensagem restrita.\n\nSegundo parágrafo.",
+  address: "Rua restrita de teste 123",
+  location_url: "https://maps.google.com/custom-after",
+  gps_url: "https://waze.com/after",
+  latitude: null,
+  longitude: null,
+  visibility: "SELECTED",
+  release_at: null,
+  guest_ids: [f.a.id],
+});
+const current = () => db.rpc(f.admin, "after_snapshot", { p_event: f.event });
+const save = (data: Record<string, unknown>) =>
+  db.rpc(f.admin, "after_save", {
+    p_event: f.event,
+    p_version: current().version,
+    p_values: data,
+  });
+test.beforeAll(async () => {
+  test.setTimeout(120000);
+  await db.start();
+  f = ticketFixture(db);
+});
+test.beforeEach(() => save(values()));
+test.afterAll(() => db.stop());
+async function backend(
+  page: Page,
+  uid: string,
+  fail: boolean | "malformed" = false,
+) {
+  const enc = (v: unknown) =>
+    Buffer.from(JSON.stringify(v)).toString("base64url");
+  const user = {
+    id: uid,
+    aud: "authenticated",
+    role: "authenticated",
+    is_anonymous: uid === f.owner || uid === f.secondDevice,
+    email: "fixture@example.test",
+  };
+  const session = {
+    access_token: `${enc({ alg: "HS256" })}.${enc({ sub: uid, exp: Math.floor(Date.now() / 1000) + 3600, role: "authenticated" })}.fixture`,
+    refresh_token: "fixture-refresh",
+    token_type: "bearer",
+    expires_in: 3600,
+    user,
+  };
+  const calls: { fn: string; args: any }[] = [];
+  await page.route("http://127.0.0.1:54321/**", async (route) => {
+    const path = new URL(route.request().url()).pathname,
+      args = route.request().postDataJSON() || {};
+    try {
+      let data: unknown = {};
+      if (path.startsWith("/auth/"))
+        data = path.endsWith("/user") ? user : session;
+      else if (path.startsWith("/rest/v1/rpc/")) {
+        const fn = path.split("/").at(-1)!;
+        calls.push({ fn, args });
+        if (fail === true && fn === "guest_activity_history")
+          throw Error("controlled outage");
+        data =
+          fail === "malformed" && fn === "guest_activity_history"
+            ? {}
+            : db.rpc(uid, fn, args);
+      } else if (path === "/functions/v1/redeem-invitation") {
+        const quote = (v: unknown) => `'${String(v).replaceAll("'", "''")}'`;
+        data = JSON.parse(
+          db
+            .sql(
+              `begin;set local role service_role;select redeem_invitation_tracked('${f.event}','${uid}',null,${quote(args.name)},${quote(args.pin)},'browser-fixture','iPhone',null);commit;`,
+            )
+            .trim(),
+        );
+      }
+      await route.fulfill({ json: data });
+    } catch {
+      await route.fulfill({
+        status: 400,
+        json: { message: "controlled failure", code: "P0001" },
+      });
+    }
+  });
+  return calls;
+}
+async function admin(page: Page) {
+  await backend(page, f.admin);
+  await page.goto("/login");
+  await page.getByLabel("E-mail", { exact: true }).fill("fixture@example.test");
+  await page.getByLabel("Senha", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL(/\/painel$/);
+}
+
+async function guest(page: Page, member = "a") {
+  const uid = member === "a" ? f.owner : f.secondDevice,
+    name = member === "a" ? f.a.name : f.b.name;
+  if (member === "b")
+    db.sql(
+      `update invitation_sessions set profile_guest_id='${f.b.id}' where user_id='${uid}';`,
+    );
+  const calls = await backend(page, uid);
+  await page.goto("/");
+  await page.getByLabel("Nome do convidado", { exact: true }).fill(name);
+  await page.getByLabel("Senha do convite", { exact: true }).fill("1234");
+  await page
+    .getByRole("button", { name: "Abrir convite", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/inicio$/);
+  return calls;
+}
+for (const width of [320, 390, 768, 1280])
+  test(`ADMIN navigation, shared location preview and settings at ${width}px`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 900 });
+    await admin(page);
+    await expect(
+      page.getByRole("link", { name: "Airbnb", exact: true }),
+    ).toBeVisible();
+    const nav = await page.locator('[data-theme-nav="true"]').allTextContents();
+    expect(nav.indexOf("Airbnb")).toBe(nav.indexOf("Local") + 1);
+    expect(nav.indexOf("Minha conta")).toBe(nav.indexOf("Airbnb") + 1);
+    await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+    await expect(page).toHaveURL(/\/after$/);
+    await page.screenshot({
+      path: `/tmp/after-screen-${width}.png`,
+      animations: "disabled",
+    });
+    await page
+      .getByRole("button", { name: "Configurar espaço", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "Configurar espaço",
+      exact: true,
+    });
+    await expect(
+      dialog.getByLabel("Nome da tela", { exact: true }),
+    ).toHaveValue("Airbnb");
+    await dialog
+      .getByLabel("Pesquisar convidados", { exact: true })
+      .fill("pessoa qr familiar");
+    await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+    await dialog.getByLabel("Pesquisar convidados", { exact: true }).fill("");
+    const other = dialog.getByRole("checkbox", { name: new RegExp(f.b.name) });
+    await other.click();
+    await expect(dialog).toContainText("2 convidado(s) selecionado(s)");
+    await other.click();
+    await expect(dialog).toContainText("1 convidado(s) selecionado(s)");
+    await dialog
+      .getByLabel("Nome da tela", { exact: true })
+      .scrollIntoViewIfNeeded();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `/tmp/after-editor-${width}.png`,
+      animations: "disabled",
+    });
+    await dialog
+      .getByRole("radio", { name: "Programar data e horário", exact: true })
+      .click();
+    await expect(
+      dialog.getByRole("textbox", { name: "Data", exact: true }),
+    ).toBeVisible();
+    const bounds = await dialog.boundingBox();
+    for (const radio of await dialog.getByRole("radio").all()) {
+      const box = await radio.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(
+        bounds!.x + bounds!.width,
+      );
+    }
+    await page.screenshot({
+      path: `/tmp/after-release-${width}.png`,
+      animations: "disabled",
+    });
+    await dialog
+      .getByRole("radio", {
+        name: "Disponibilizar imediatamente",
+        exact: true,
+      })
+      .click();
+    await dialog
+      .getByRole("button", { name: "Pré-visualizar tela", exact: true })
+      .click();
+    const preview = page.getByRole("dialog", { name: "Airbnb", exact: true });
+    await expect(preview).toContainText("Segundo parágrafo.");
+    await expect(
+      preview.getByRole("button", { name: "Abrir localização", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `/tmp/after-admin-${width}.png`,
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    await expect(preview).toHaveCount(0);
+    const renamed = width === 320 ? "W".repeat(32) : "After";
+    await dialog.getByLabel("Nome da tela", { exact: true }).fill(renamed);
+    await dialog
+      .getByRole("button", { name: "Salvar configuração", exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: renamed, exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+test("guest uses same modal/GPS/address, records once, no persistent content, revocation redirects", async ({
+  page,
+  context,
+}) => {
+  const calls = await guest(page);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toBeVisible();
+  const nav = await page.locator('[data-theme-nav="true"]').allTextContents();
+  expect(nav.indexOf("Airbnb")).toBe(nav.indexOf("Local") + 1);
+  await page.evaluate(() => {
+    (window as any).__afterOpened = [];
+    window.open = (url?: string | URL) =>
+      (window as any).__afterOpened.push(String(url)) && null;
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          (window as any).__afterCopied = text;
+        },
+      },
+    });
+  });
+  await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+  await expect(page).toHaveURL(/\/after$/);
+  await expect(
+    page.getByText("Rua restrita de teste 123", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Abrir localização", exact: true })
+    .click();
+  const chooser = page.getByRole("dialog", {
+    name: "Abrir localização",
+    exact: true,
+  });
+  await chooser
+    .getByRole("button", { name: "Google Maps", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__afterOpened))
+    .toContain("https://maps.google.com/custom-after");
+  await page.keyboard.press("Escape");
+  await expect(chooser).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Abrir link de GPS", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Copiar endereço", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__afterCopied))
+    .toBe("Rua restrita de teste 123");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    "Rua restrita",
+  );
+  await page.clock.install();
+  await page.clock.fastForward(31000);
+  expect(
+    calls.filter(
+      (c) => c.fn === "record_guest_activity" && c.args.p_kind === "AFTER",
+    ),
+  ).toHaveLength(1);
+  await context.setOffline(true);
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toHaveCount(0);
+  await context.setOffline(false);
+  await page.clock.fastForward(31000);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+  await expect(page).toHaveURL(/\/after$/);
+  save({ ...values(), guest_ids: [] });
+  await page.clock.fastForward(31000);
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Rua restrita de teste 123", { exact: true }),
+  ).toHaveCount(0);
+});
+test("same-family unselected guest cannot enter or receive content", async ({
+  page,
+}) => {
+  await guest(page, "b");
+  await page.goto("/after");
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toHaveCount(0);
+  expect(db.rpc(f.secondDevice, "after_snapshot", { p_event: f.event })).toBe(
+    null,
+  );
+});
+test("CEREMONIALIST cannot enter or receive content", async ({ page }) => {
+  await backend(page, f.staff);
+  await page.goto("/login");
+  await page.getByLabel("E-mail", { exact: true }).fill("fixture@example.test");
+  await page.getByLabel("Senha", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL(/\/inicio$/);
+  await page.goto("/after");
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toHaveCount(0);
+});
+test("advancing client clock cannot grant access; server release appears without new login", async ({
+  page,
+}) => {
+  const future = db.sql("select clock_timestamp()+interval '1 hour'").trim();
+  save({ ...values(), release_at: future });
+  await guest(page);
+  await page.clock.install();
+  await page.clock.fastForward(2 * 3600000);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toHaveCount(0);
+  await page.goto("/after");
+  await expect(page).toHaveURL(/\/inicio$/);
+  db.sql(
+    "update after_private.settings set release_at=clock_timestamp()-interval '1 second';",
+  );
+  await page.clock.fastForward(31000);
+  await expect(
+    page.getByRole("link", { name: "Airbnb", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+  await expect(
+    page.getByText("Rua restrita de teste 123", { exact: true }),
+  ).toBeVisible();
+});

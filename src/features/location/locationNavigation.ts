@@ -1,3 +1,4 @@
+import { safeHttps } from "../../utils/security";
 import type { WeddingEvent } from "../../types/domain";
 import { transportLinks } from "./transportLinks";
 
@@ -9,10 +10,13 @@ function destination(event: WeddingEvent) {
   );
 }
 
-export function locationChoices(event: WeddingEvent) {
+export function locationChoices(
+  event: WeddingEvent,
+  locationUrl?: string | null,
+) {
   const links = transportLinks(event);
   return [
-    { label: "Google Maps", url: links.google },
+    { label: "Google Maps", url: safeHttps(locationUrl) || links.google },
     { label: "Waze", url: links.waze },
     { label: "Uber", url: links.uber },
   ].filter((choice): choice is { label: string; url: string } => !!choice.url);
