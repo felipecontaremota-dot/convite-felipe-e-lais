@@ -40,7 +40,7 @@ function Presentation({ content }: { content: AfterContent }) {
           content.latitude !== null &&
           content.longitude !== null
             ? content.latitude + "," + content.longitude
-            : undefined
+            : [content.name, content.address].filter(Boolean).join(", ")
         }
         onCopied={() => toast.notify("Endereço copiado")}
       />
@@ -59,6 +59,7 @@ function Editor({
     feedback = useFeedback();
   const [expectedVersion] = useState(initial.version),
     [name, setName] = useState(initial.name),
+    [venueName, setVenueName] = useState(initial.venue_name),
     [message, setMessage] = useState(initial.message),
     [address, setAddress] = useState(initial.address || ""),
     [location, setLocation] = useState(initial.location_url || ""),
@@ -80,12 +81,15 @@ function Editor({
     [busy, setBusy] = useState(false),
     [preview, setPreview] = useState(false);
   const query = normalizedSearch(search);
-  const people = (app.data?.guests || []).filter((g) =>
-    normalizedSearch(g.name).includes(query),
-  );
+  const people = (app.data?.guests || [])
+    .filter((g) => normalizedSearch(g.name).includes(query))
+    .sort((a, b) =>
+      a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+    );
   const draft = {
     ...initial,
     name,
+    venue_name: venueName,
     message,
     address: address.trim() || null,
     location_url: safeHttps(location),
@@ -94,6 +98,10 @@ function Editor({
     longitude: lng.trim() ? Number(lng.replace(",", ".")) : null,
   };
   const validate = () => {
+    if (!venueName.trim() || venueName.trim().length > 120)
+      throw new AppError(
+        "Informe o nome do espaço/local com até 120 caracteres.",
+      );
     if (!name.trim() || name.trim().length > 32 || message.length > 4000)
       throw new AppError("Confira o nome e a mensagem.");
     if (
@@ -146,6 +154,12 @@ function Editor({
         maxLength={4000}
       />
       <Text style={styles.heading}>Localização</Text>
+      <Field
+        label="Nome do espaço/local"
+        value={venueName}
+        onChangeText={setVenueName}
+        maxLength={120}
+      />
       <Field
         label="Endereço completo"
         value={address}
@@ -284,6 +298,7 @@ function Editor({
               }
               await saveAfter(expectedVersion, {
                 name: name.trim(),
+                venue_name: venueName.trim(),
                 message,
                 address: draft.address,
                 location_url: draft.location_url,

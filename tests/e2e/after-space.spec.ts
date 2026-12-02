@@ -5,6 +5,7 @@ const db = new TestPostgres();
 let f: ReturnType<typeof ticketFixture>;
 const values = () => ({
   name: "Airbnb",
+  venue_name: "AnaLu Eventos e Decorações",
   message: "Mensagem restrita.\n\nSegundo parágrafo.",
   address: "Rua restrita de teste 123",
   location_url: "https://maps.google.com/custom-after",
@@ -33,6 +34,7 @@ async function backend(
   page: Page,
   uid: string,
   fail: boolean | "malformed" = false,
+  reverseGuests = false,
 ) {
   const enc = (v: unknown) =>
     Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -67,6 +69,8 @@ async function backend(
           fail === "malformed" && fn === "guest_activity_history"
             ? {}
             : db.rpc(uid, fn, args);
+        if (reverseGuests && fn === "app_snapshot")
+          (data as { guests: unknown[] }).guests.reverse();
       } else if (path === "/functions/v1/redeem-invitation") {
         const quote = (v: unknown) => `'${String(v).replaceAll("'", "''")}'`;
         data = JSON.parse(
@@ -92,8 +96,8 @@ async function backend(
   });
   return calls;
 }
-async function admin(page: Page) {
-  await backend(page, f.admin);
+async function admin(page: Page, reverseGuests = false) {
+  await backend(page, f.admin, false, reverseGuests);
   await page.goto("/login");
   await page.getByLabel("E-mail", { exact: true }).fill("fixture@example.test");
   await page.getByLabel("Senha", { exact: true }).fill("fixture-password");
@@ -397,4 +401,174 @@ test("open editor preserves its expected version across revalidation and cannot 
   expect(current().name).toBe("Nome remoto");
   expect(current().management.guest_ids).toEqual([]);
   expect(current().message).toBe(values().message);
+});
+
+for (const width of [320, 1280])
+  test(`independent venue name persists for ADMIN and guest without changing links at ${width}px`, async ({
+    page,
+    browser,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const original = current();
+    const venue = "AnaLu — Nome editado";
+    await admin(page);
+    await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+    await expect(
+      page.getByText("AnaLu Eventos e Decorações", { exact: true }),
+    ).toBeVisible();
+    const originalMap = await page
+      .locator('iframe[title="Mapa — Airbnb"]')
+      .getAttribute("src");
+    await page
+      .getByRole("button", { name: "Configurar espaço", exact: true })
+      .click();
+    const editor = page.getByRole("dialog", {
+      name: "Configurar espaço",
+      exact: true,
+    });
+    await expect(
+      editor.getByLabel("Nome da tela", { exact: true }),
+    ).toHaveValue("Airbnb");
+    await expect(
+      editor.getByLabel("Nome do espaço/local", { exact: true }),
+    ).toHaveValue("AnaLu Eventos e Decorações");
+    await editor
+      .getByLabel("Nome do espaço/local", { exact: true })
+      .fill(venue);
+    await editor
+      .getByRole("button", { name: "Pré-visualizar tela", exact: true })
+      .click();
+    const preview = page.getByRole("dialog", { name: "Airbnb", exact: true });
+    await expect(preview.getByText(venue, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await editor
+      .getByRole("button", { name: "Salvar configuração", exact: true })
+      .click();
+    await expect(editor).toHaveCount(0);
+    expect(current()).toEqual({
+      ...original,
+      venue_name: venue,
+      version: original.version + 1,
+    });
+    await page.reload();
+    await expect(page.getByText(venue, { exact: true })).toBeVisible();
+    await expect(page.locator('iframe[title="Mapa — Airbnb"]')).toHaveAttribute(
+      "src",
+      originalMap!,
+    );
+    await expect(
+      page.getByRole("link", { name: "Airbnb", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Configurar espaço", exact: true })
+      .click();
+    await expect(
+      editor.getByLabel("Nome do espaço/local", { exact: true }),
+    ).toHaveValue(venue);
+    await page.screenshot({
+      path: `/tmp/after-venue-editor-${width}.png`,
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      reducedMotion: "reduce",
+    });
+    try {
+      const guestPage = await context.newPage();
+      await guest(guestPage);
+      await guestPage
+        .getByRole("link", { name: "Airbnb", exact: true })
+        .click();
+      await expect(guestPage.getByText(venue, { exact: true })).toBeVisible();
+      await guestPage.evaluate(() => {
+        (window as any).__afterOpened = [];
+        window.open = (url?: string | URL) => (
+          (window as any).__afterOpened.push(String(url)),
+          null
+        );
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async (text: string) => {
+              (window as any).__afterCopied = text;
+            },
+          },
+        });
+      });
+      await guestPage
+        .getByRole("button", { name: "Abrir localização", exact: true })
+        .click();
+      await guestPage
+        .getByRole("dialog", { name: "Abrir localização", exact: true })
+        .getByRole("button", { name: "Google Maps", exact: true })
+        .click();
+      await expect
+        .poll(() => guestPage.evaluate(() => (window as any).__afterOpened))
+        .toContain(original.location_url);
+      await guestPage.keyboard.press("Escape");
+      await guestPage
+        .getByRole("button", { name: "Abrir link de GPS", exact: true })
+        .click();
+      await expect
+        .poll(() => guestPage.evaluate(() => (window as any).__afterOpened))
+        .toContain(original.gps_url);
+      await guestPage
+        .getByRole("button", { name: "Copiar endereço", exact: true })
+        .click();
+      await expect
+        .poll(() => guestPage.evaluate(() => (window as any).__afterCopied))
+        .toBe(original.address);
+      expect(
+        await guestPage.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await guestPage.screenshot({
+        path: `/tmp/after-venue-guest-${width}.png`,
+        animations: "disabled",
+      });
+    } finally {
+      await context.close();
+    }
+  });
+
+test("After guest search stays alphabetical with reversed backend order and preserves selection", async ({
+  page,
+}) => {
+  await admin(page, true);
+  await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Configurar espaço", exact: true })
+    .click();
+  const editor = page.getByRole("dialog", {
+    name: "Configurar espaço",
+    exact: true,
+  });
+  const labels = () =>
+    editor
+      .getByRole("checkbox")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")!));
+  const names = await labels();
+  expect(names.length).toBeGreaterThan(1);
+  expect(names).toEqual(
+    [...names].sort((a, b) =>
+      a.localeCompare(b, "pt-BR", { sensitivity: "base" }),
+    ),
+  );
+  await editor
+    .getByLabel("Pesquisar convidados", { exact: true })
+    .fill("pessoa");
+  const filtered = await labels();
+  expect(filtered).toEqual(
+    [...filtered].sort((a, b) =>
+      a.localeCompare(b, "pt-BR", { sensitivity: "base" }),
+    ),
+  );
+  await expect(
+    editor.getByRole("checkbox", { name: new RegExp(f.a.name) }),
+  ).toBeChecked();
+  await page.keyboard.press("Escape");
+  expect(current().management.guest_ids).toEqual([f.a.id]);
 });

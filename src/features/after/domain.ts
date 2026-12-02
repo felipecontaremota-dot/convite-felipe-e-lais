@@ -3,6 +3,12 @@ import type { WeddingEvent } from "../../types/domain";
 const text = z.string().nullable();
 export const afterSchema = z.object({
   name: z.string().min(1).max(32),
+  venue_name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .default("AnaLu Eventos e Decorações"),
   message: z.string().max(4000),
   address: text,
   location_url: text,
@@ -32,7 +38,7 @@ export function afterLocation(
 ): WeddingEvent {
   return {
     ...event,
-    venue_name: c.name,
+    venue_name: c.venue_name,
     address: c.address,
     latitude: c.latitude,
     longitude: c.longitude,

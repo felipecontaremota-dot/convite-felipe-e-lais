@@ -13,6 +13,7 @@ import {
 } from "../src/features/activity/domain";
 const content = {
   name: "Airbnb",
+  venue_name: "AnaLu Eventos e Decorações",
   message: "Parágrafo 1\n\nParágrafo 2",
   address: null,
   location_url: null,
@@ -33,6 +34,29 @@ const event = {
   gps_url: "https://waze.com/original",
 };
 describe("After", () => {
+  it("keeps the screen name independent of the configured location title", () => {
+    const configured = afterSchema.parse({
+      ...content,
+      venue_name: "Outro espaço",
+    });
+    expect(configured.name).toBe("Airbnb");
+    expect(afterLocation(configured, event).venue_name).toBe("Outro espaço");
+    expect(
+      afterLocation({ ...configured, name: "Outro nome da tela" }, event)
+        .venue_name,
+    ).toBe("Outro espaço");
+  });
+  it("defaults the new field for older snapshots and validates its own text limit", () => {
+    const { venue_name, ...legacy } = content;
+    expect(afterSchema.parse(legacy).venue_name).toBe(venue_name);
+    for (const value of ["", "   ", "x".repeat(121), null])
+      expect(() =>
+        afterSchema.parse({ ...content, venue_name: value }),
+      ).toThrow();
+    expect(
+      afterSchema.parse({ ...content, venue_name: "  Espaço 💙  " }).venue_name,
+    ).toBe("Espaço 💙");
+  });
   it.each([
     "Laís Lorrane",
     "LAIS LORRANE",
@@ -54,7 +78,7 @@ describe("After", () => {
     expect(location.address).toBe(null);
     expect(location.gps_url).toBe(null);
     expect(location.latitude).toBe(null);
-    expect(location.venue_name).toBe("Airbnb");
+    expect(location.venue_name).toBe("AnaLu Eventos e Decorações");
     expect(JSON.stringify(event)).toBe(before);
     expect(locationChoices(location)).toEqual([]);
   });
