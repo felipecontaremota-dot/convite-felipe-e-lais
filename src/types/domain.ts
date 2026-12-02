@@ -245,7 +245,8 @@ export type MutationType =
   | "MESSAGE_REPLY"
   | "MESSAGE_READ"
   | "GIFT_SELECT"
-  | "PUSH_REGISTER";
+  | "PUSH_REGISTER"
+  | "REMINDER_DISMISS";
 export interface OfflineMutation {
   mutationId: string;
   type: MutationType;

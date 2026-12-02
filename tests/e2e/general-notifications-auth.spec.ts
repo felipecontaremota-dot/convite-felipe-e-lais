@@ -72,6 +72,14 @@ async function backend(
     await route.fulfill({ status, json: data });
   });
 }
+async function dismissPortalReminder(page: Page, title: string) {
+  const reminder = page.getByRole("dialog", { name: title, exact: true });
+  await expect(reminder).toBeVisible();
+  await reminder
+    .getByRole("button", { name: "Fechar lembrete", exact: true })
+    .click();
+  await expect(reminder).toHaveCount(0);
+}
 test("real PostgreSQL publication, external-only feed, consent and family read persist through reload", async ({
   page,
   browser,
@@ -142,6 +150,8 @@ test("real PostgreSQL publication, external-only feed, consent and family read p
       .getByRole("button", { name: "Abrir convite", exact: true })
       .click();
     await expect(guest).toHaveURL(/\/inicio$/);
+    await dismissPortalReminder(guest, "Publicação real SQL 💙");
+    expect(db.sql("select count(*) from message_reads").trim()).toBe("0");
     await expect(
       guest.getByText("Publicação real SQL 💙", { exact: true }),
     ).toBeVisible();
@@ -190,6 +200,7 @@ test("real PostgreSQL publication, external-only feed, consent and family read p
     await expect(trash).toHaveCount(0);
     await expect(page.getByText(/Excluída em /)).toBeVisible();
     await guest.reload();
+    await dismissPortalReminder(guest, "Outra notificação preservada");
     await expect(
       guest.getByText("Publicação real SQL 💙", { exact: true }),
     ).toHaveCount(0);
@@ -232,6 +243,7 @@ test("deletion invalidates already loaded older pages and never returns through 
     .getByRole("button", { name: "Abrir convite", exact: true })
     .click();
   await expect(page).toHaveURL(/\/inicio$/);
+  await dismissPortalReminder(page, "Recado antigo para excluir");
   await page
     .getByRole("button", { name: "Carregar recados anteriores", exact: true })
     .click();

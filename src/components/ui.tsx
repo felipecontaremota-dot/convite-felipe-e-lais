@@ -225,16 +225,19 @@ export function Toggle({
   label,
   value,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: boolean;
   onChange: (value: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
+      disabled={disabled}
+      accessibilityState={{ checked: value, disabled }}
       aria-checked={value}
       onPress={() => onChange(!value)}
       style={[styles.nav, styles.row]}

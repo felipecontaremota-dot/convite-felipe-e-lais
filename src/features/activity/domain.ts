@@ -9,7 +9,9 @@ export type ActivityKind =
   | "LOCAL"
   | "INFORMACOES"
   | "LOGOUT"
-  | "AFTER";
+  | "AFTER"
+  | "REMINDER_PRESENTED"
+  | "REMINDER_DISMISSED";
 export interface GuestActivity {
   id: string;
   event_id: string;
@@ -29,6 +31,7 @@ export interface GuestActivity {
   ip: string | null;
   editable: boolean;
   screen_name?: string | null;
+  reminder_title?: string | null;
 }
 export interface ActivityCursor {
   at: string;
@@ -119,6 +122,15 @@ export function activitySentence(a: GuestActivity) {
       suffix: `${actor}, em ${activityTime(a.created_at)}${access ? ` ${access}` : ""}.`,
     };
   }
+  if (a.kind === "REMINDER_PRESENTED" || a.kind === "REMINDER_DISMISSED")
+    return {
+      prefix: "",
+      subject,
+      action: ` ${a.kind === "REMINDER_PRESENTED" ? "visualizou" : "fechou"} o lembrete “${a.reminder_title || "Lembrete"}”`,
+      status: "",
+      color,
+      suffix: ` em ${activityTime(a.created_at)}.`,
+    };
   const action =
     a.kind === "LOGIN"
       ? ` acessou o convite${access ? ` ${access}` : ""}`
@@ -168,6 +180,8 @@ const activitySchema = z.object({
     "INFORMACOES",
     "LOGOUT",
     "AFTER",
+    "REMINDER_PRESENTED",
+    "REMINDER_DISMISSED",
   ]),
   historical: z.boolean(),
   guest_id: z.string().uuid().nullable(),
@@ -183,6 +197,7 @@ const activitySchema = z.object({
   ip: optionalText,
   editable: z.boolean(),
   screen_name: z.string().nullable().optional(),
+  reminder_title: z.string().nullable().optional(),
 });
 const activityPageSchema = z.object({
   items: z.array(activitySchema).max(20),

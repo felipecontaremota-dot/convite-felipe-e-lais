@@ -71,12 +71,19 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 export const getSnapshot = () =>
   rpc<Snapshot>("app_snapshot", { p_event: eventId });
 export const mutate = (item: OfflineMutation) =>
-  rpc("app_mutate", {
-    p_event: eventId,
-    p_mutation: item.mutationId,
-    p_type: item.type,
-    p_payload: item.payload,
-  });
+  item.type === "REMINDER_DISMISS"
+    ? rpc("portal_reminders", {
+        p_event: eventId,
+        p_action: "DISMISS",
+        p_message: item.payload.message_id,
+        p_guest: item.payload.guest_id,
+      })
+    : rpc("app_mutate", {
+        p_event: eventId,
+        p_mutation: item.mutationId,
+        p_type: item.type,
+        p_payload: item.payload,
+      });
 // Same authenticated RPC, online-only so no draft is mistaken for server confirmation.
 export const profileMutation = (
   type: ProfileMutationType,

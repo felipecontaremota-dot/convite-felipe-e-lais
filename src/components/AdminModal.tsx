@@ -1,6 +1,14 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { registerModal } from "./modalPresence";
 import { theme } from "../theme/tokens";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useId,
+  useLayoutEffect,
+} from "react";
 import {
   KeyboardAvoidingView,
   Animated,
@@ -43,6 +51,8 @@ function hideRoot(node: HTMLElement) {
 export function AdminModal({
   title,
   children,
+  onShow,
+  reminder = false,
   onClose,
   dismissible = true,
   closeOnOutside = true,
@@ -61,6 +71,8 @@ export function AdminModal({
 }: {
   title: string;
   children: React.ReactNode;
+  onShow?: () => void;
+  reminder?: boolean;
   onClose: () => void;
   dismissible?: boolean;
   closeOnOutside?: boolean;
@@ -77,6 +89,8 @@ export function AdminModal({
   borderlessClose?: boolean;
   animationType?: "none" | "fade" | "slide";
 }) {
+  const modalId = useId();
+  useLayoutEffect(() => registerModal(modalId, reminder), [modalId, reminder]);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [premiumScale] = useState(() => new Animated.Value(premium ? 0.2 : 1));
@@ -187,6 +201,7 @@ export function AdminModal({
   }, [dialog, captureKeyboard]);
   return (
     <Modal
+      onShow={onShow}
       visible
       transparent
       animationType={
@@ -350,7 +365,11 @@ export function AdminModal({
             {...(chat && Platform.OS === "web"
               ? { dataSet: { chatHistory: "true" } }
               : {})}
-            style={chat ? { flex: 1, minHeight: 0 } : { flexShrink: 1 }}
+            style={
+              chat
+                ? { flex: 1, minHeight: 0 }
+                : { flexShrink: 1, ...(reminder ? { minHeight: 0 } : {}) }
+            }
           >
             {children}
           </ScrollView>
@@ -360,14 +379,14 @@ export function AdminModal({
                 ? { dataSet: { chatFooter: "true" } }
                 : {})}
               style={{
-                flexShrink: chat ? 0 : 1,
-                ...(!chat ? { maxHeight: "60%" as const } : {}),
+                flexShrink: chat || reminder ? 0 : 1,
+                ...(!chat && !reminder ? { maxHeight: "60%" as const } : {}),
                 borderTopWidth: 1,
                 borderTopColor: theme.colors.line,
                 paddingTop: 10,
               }}
             >
-              {chat ? (
+              {chat || reminder ? (
                 footer
               ) : (
                 <ScrollView keyboardShouldPersistTaps="handled">

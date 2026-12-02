@@ -4,6 +4,9 @@ import { useFxToast } from "./FxToastProvider";
 export function GuestModal({
   title,
   children,
+  onShow,
+  reminder = false,
+  footer,
   onClose,
   closeOnOutside = false,
   animationType,
@@ -11,6 +14,9 @@ export function GuestModal({
   captureKeyboard = false,
 }: {
   title: string;
+  onShow?: () => void;
+  reminder?: boolean;
+  footer?: ReactNode | ((close: () => void) => ReactNode);
   children: ReactNode | ((close: () => void) => ReactNode);
   onClose: () => void;
   closeOnOutside?: boolean;
@@ -37,6 +43,10 @@ export function GuestModal({
   return (
     <AdminModal
       title={title}
+      onShow={onShow}
+      reminder={reminder}
+      // eslint-disable-next-line react-hooks/refs -- Binds the shared close handler to footer events, without invoking it.
+      footer={typeof footer === "function" ? footer(close) : footer}
       premium
       dismissible={dismissible}
       captureKeyboard={captureKeyboard}

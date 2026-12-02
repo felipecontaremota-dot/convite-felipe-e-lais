@@ -1,3 +1,4 @@
+import { PortalReminderGate } from "../src/features/notifications/portal/PortalReminderGate";
 import { AfterProvider } from "../src/features/after/AfterProvider";
 import { GuestActivityTracker } from "../src/features/activity/GuestActivityTracker";
 import { PartyProvider } from "../src/features/weddingParty/PartyProvider";
@@ -30,6 +31,7 @@ export default function Layout() {
                   <FloatingMessages />
                   <FloatingAdminMessages />
                   <ProfileConfirmationGate />
+                  <PortalReminderGate />
                 </MessageCenterProvider>
               </PartyProvider>
             </FxToastProvider>

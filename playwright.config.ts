@@ -17,6 +17,7 @@ export default defineConfig({
     {
       name: "demo",
       testIgnore: [
+        "portal-reminders.spec.ts",
         "after-space.spec.ts",
         "ten-day-reminder.spec.ts",
         "guest-activity.spec.ts",
@@ -35,6 +36,7 @@ export default defineConfig({
     {
       name: "auth",
       testMatch: [
+        "portal-reminders.spec.ts",
         "after-space.spec.ts",
         "ten-day-reminder.spec.ts",
         "guest-activity.spec.ts",

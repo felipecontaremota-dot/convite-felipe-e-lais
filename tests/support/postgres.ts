@@ -53,6 +53,7 @@ export class TestPostgres {
       | "pre-activity"
       | "pre-reminder"
       | "pre-after"
+      | "pre-portal-reminders"
       | "main"
       | "pre-notifications"
       | "pre-notification-delete"
@@ -99,6 +100,9 @@ export class TestPostgres {
       );
       this.sql(bootstrap);
       const migrations = readdirSync("supabase/migrations");
+      const portalCutoff = migrations.find((f) =>
+        f.endsWith("_portal_reminder_modals.sql"),
+      );
       const afterCutoff = migrations.find((f) =>
         f.endsWith("_after_guest_space.sql"),
       );
@@ -121,31 +125,33 @@ export class TestPostgres {
             f.endsWith(".sql") &&
             !f.endsWith("_notification_scheduler.sql") &&
             (baseline === "main" ||
-              (baseline === "pre-after"
-                ? f < afterCutoff!
-                : baseline === "pre-reminder"
-                  ? f < reminderCutoff!
-                  : baseline === "pre-activity"
-                    ? f < activityCutoff!
-                    : baseline === "pre-planning"
-                      ? f < "20261028192221"
-                      : baseline === "pre-notification-delete"
-                        ? f < "20261025201300"
-                        : baseline === "pre-notifications"
-                          ? f < "20261025135720"
-                          : baseline === "pre-party-content"
-                            ? f < "20261024215704"
-                            : baseline === "pre-ticket-replacement"
-                              ? f < "20261024052358"
-                              : baseline === "pre-checkin-actor-role"
-                                ? f < "20261024004410"
-                                : baseline === "pre-checkin-reversal"
-                                  ? f < "20261023115359"
-                                  : baseline === "pre-admin-guest"
-                                    ? f < adminGuestCutoff!
-                                    : baseline === "prod-profile"
-                                      ? f < "20261013204105"
-                                      : f < "20261015033043")),
+              (baseline === "pre-portal-reminders"
+                ? f < portalCutoff!
+                : baseline === "pre-after"
+                  ? f < afterCutoff!
+                  : baseline === "pre-reminder"
+                    ? f < reminderCutoff!
+                    : baseline === "pre-activity"
+                      ? f < activityCutoff!
+                      : baseline === "pre-planning"
+                        ? f < "20261028192221"
+                        : baseline === "pre-notification-delete"
+                          ? f < "20261025201300"
+                          : baseline === "pre-notifications"
+                            ? f < "20261025135720"
+                            : baseline === "pre-party-content"
+                              ? f < "20261024215704"
+                              : baseline === "pre-ticket-replacement"
+                                ? f < "20261024052358"
+                                : baseline === "pre-checkin-actor-role"
+                                  ? f < "20261024004410"
+                                  : baseline === "pre-checkin-reversal"
+                                    ? f < "20261023115359"
+                                    : baseline === "pre-admin-guest"
+                                      ? f < adminGuestCutoff!
+                                      : baseline === "prod-profile"
+                                        ? f < "20261013204105"
+                                        : f < "20261015033043")),
         )
         .sort()) {
         if (file.endsWith("_wedding_planning.sql"))
@@ -179,6 +185,8 @@ export class TestPostgres {
       `'${String(value).replaceAll("'", "''")}'`;
     const event = `${literal(args.p_event)}::uuid`;
     const expressions: Record<string, string> = {
+      portal_reminders: `portal_reminders(${event},${literal(args.p_action || "PENDING")},${args.p_message == null ? "null" : literal(args.p_message)}::uuid,${args.p_guest == null ? "null" : literal(args.p_guest)}::uuid)`,
+      portal_reminder_settings: `portal_reminder_settings(${event},${args.p_kind == null ? "null" : literal(args.p_kind)},${args.p_source == null ? "null" : literal(args.p_source)}::uuid,${args.p_version ?? "null"},${args.p_enabled == null ? "null" : args.p_enabled})`,
       after_snapshot: `after_snapshot(${event})`,
       after_save: `after_save(${event},${args.p_version},${literal(JSON.stringify(args.p_values))}::jsonb)`,
       ten_day_email_admin: `ten_day_email_admin(${event},${literal(args.p_action || "READ")},${literal(JSON.stringify(args.p_payload || {}))}::jsonb)`,

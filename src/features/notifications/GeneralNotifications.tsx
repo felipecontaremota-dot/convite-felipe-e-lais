@@ -1,3 +1,4 @@
+import { PortalReminderToggle } from "./portal/AdminModalSettings";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -82,6 +83,7 @@ export function GeneralNotifications() {
           <Text style={styles.small}>
             {s.channels.join(" · ")} · Todos os convidados elegíveis
           </Text>
+          <PortalReminderToggle kind="SCHEDULE" id={s.id} />
           {s.status === "scheduled" ? (
             <>
               <Button
@@ -111,6 +113,9 @@ export function GeneralNotifications() {
             {p.origin === "AUTOMATIC" ? "Automática" : "Manual"} ·{" "}
             {p.deleted_at ? "Excluída" : "Publicada"}
           </Text>
+          {!p.deleted_at ? (
+            <PortalReminderToggle kind="PUBLICATION" id={p.id} />
+          ) : null}
           {p.deleted_at ? (
             <Text style={styles.small}>
               Excluída em {messageDate(p.deleted_at).replace(", ", " às ")}
