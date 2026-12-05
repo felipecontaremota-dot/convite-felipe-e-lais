@@ -2,11 +2,12 @@ import { adminRsvpStatus } from "./adminGuestStatus";
 import { invitationLink } from "../../utils/security";
 import type { Snapshot } from "../../types/domain";
 import { listGuests, RSVP_LABELS, formatPhone } from "./adminDomain";
+import { hasAirbnbTag } from "./airbnbTag";
 
 export type GuestExportData = Pick<
   Snapshot,
   "role" | "guests" | "invitations" | "contacts" | "rsvps"
-> & { event: { id: string } };
+> & { event: { id: string }; airbnb_guest_ids?: readonly string[] };
 export const canExportGuests = (role: Snapshot["role"] | undefined) =>
   role === "ADMIN" || role === "CEREMONIALIST";
 export const guestExportHeaders = [
@@ -61,7 +62,12 @@ export function guestExportRows(
       .filter((r) => r.event_id === event)
       .map((r) => [r.guest_id, adminRsvpStatus(r)]),
   );
-  return listGuests(data, search, filter)
+  return listGuests(
+    data,
+    search,
+    filter,
+    data.role === "ADMIN" ? data.airbnb_guest_ids : [],
+  )
     .filter((g) => g.event_id === event)
     .map((g, index) => {
       const c = contacts.get(g.id),
@@ -84,7 +90,12 @@ export function guestExportRows(
         index + 1,
         g.name || "",
         data.role === "ADMIN" ? exportWhatsApp(c?.whatsapp || "") : "",
-        g.group_label || "",
+        [
+          g.group_label || "",
+          hasAirbnbTag(data.role, g.id, data.airbnb_guest_ids) ? "Airbnb" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         link,
         data.role === "ADMIN" ? unit?.pin || "" : "",
         unit?.name || "",

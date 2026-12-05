@@ -1,4 +1,5 @@
 import { adminRsvpStatus } from "./adminGuestStatus";
+import { hasAirbnbTag } from "./airbnbTag";
 import {
   canExportGuests,
   guestExportRows,
@@ -8,7 +9,13 @@ import {
 export const exportFilterColumns = [
   ["Todos", "Familiar da noiva", "Familiar do noivo", "Convidado(a) da noiva"],
   ["Convidado(a) do noivo", "Confirmados", "Não irão", "Pendentes"],
-  ["Talvez", "Convites enviados", "Convites não enviados", "Padrinho/Madrinha"],
+  [
+    "Talvez",
+    "Convites enviados",
+    "Convites não enviados",
+    "Padrinho/Madrinha",
+    "Airbnb",
+  ],
 ] as const;
 export type ExportFilter = (typeof exportFilterColumns)[number][number];
 export function toggleExportFilter(
@@ -56,7 +63,9 @@ export function filteredGuestExportRows(
         (!(sent || unsent) || (g.invitation_sent ? sent : unsent)) &&
         (!selected.includes("Padrinho/Madrinha") ||
           g.party_role === "PADRINHO" ||
-          g.party_role === "MADRINHA")),
+          g.party_role === "MADRINHA") &&
+        (!selected.includes("Airbnb") ||
+          hasAirbnbTag(data.role, g.id, data.airbnb_guest_ids))),
   );
   return guestExportRows({ ...data, guests }, "", "ALL", baseUrl);
 }

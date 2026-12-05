@@ -64,8 +64,8 @@ const data = {
 const names = (filters: ExportFilter[]) =>
   filteredGuestExportRows(data, filters).map((r) => r[1]);
 describe("export filters", () => {
-  it("defines exactly 12 options and exclusive all without duplicate selections", () => {
-    expect(exportFilterColumns.map((c) => c.length)).toEqual([4, 4, 4]);
+  it("defines 13 ADMIN options and exclusive all without duplicate selections", () => {
+    expect(exportFilterColumns.map((c) => c.length)).toEqual([4, 4, 5]);
     expect(toggleExportFilter(["Confirmados"], "Todos")).toEqual(["Todos"]);
     expect(toggleExportFilter(["Todos"], "Confirmados")).toEqual([
       "Confirmados",

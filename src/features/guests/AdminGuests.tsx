@@ -6,7 +6,15 @@ import { GuestInvitationActions } from "./GuestInvitationActions";
 import { useInvitationDelivery } from "./useInvitationDelivery";
 import { GuestRsvpControl, GuestSendingControl } from "./GuestAdminControls";
 import { theme } from "../../theme/tokens";
-import { useState, useRef, useEffect, useLayoutEffect } from "react";
+import {
+  createElement,
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+} from "react";
+import { useAfter } from "../after/AfterProvider";
+import { hasAirbnbTag, selectedAirbnbGuests } from "./airbnbTag";
 import {
   Platform,
   Pressable,
@@ -192,6 +200,7 @@ export function GuestForm({
   );
 }
 export function GuestsScreen() {
+  const after = useAfter();
   const [sendAllOpen, setSendAllOpen] = useState(false);
   const app = useApp(),
     feedback = useFeedback();
@@ -252,7 +261,8 @@ export function GuestsScreen() {
   >({});
   const desktop = Platform.OS === "web" && width >= 768;
   const data = app.data;
-  const guests = listGuests(data, search, filter);
+  const airbnbIds = selectedAirbnbGuests(data?.role, after.content);
+  const guests = listGuests(data, search, filter, airbnbIds);
   const current = data?.guests.find((g) => g.id === detail);
   const invitation = data?.invitations.find(
     (i) => i.id === current?.invitation_id,
@@ -281,6 +291,13 @@ export function GuestsScreen() {
   };
   return (
     <Screen section="admin" title="Convidados">
+      {Platform.OS === "web"
+        ? createElement(
+            "style",
+            null,
+            '@media print{[data-system-tag="airbnb"]{display:none!important}}',
+          )
+        : null}
       <Field
         label="Buscar pessoa ou família"
         value={search}
@@ -296,6 +313,7 @@ export function GuestsScreen() {
           { value: "PADRINHO", label: "Padrinhos" },
           { value: "MADRINHA", label: "Madrinhas" },
           { value: "WEDDING_PARTY", label: "Padrinhos e madrinhas" },
+          { value: "AIRBNB", label: "Airbnb" },
           { value: "CONFIRMED", label: "Confirmados" },
           { value: "DECLINED", label: "Não irão" },
           { value: "PENDING", label: "Pendentes" },
@@ -311,7 +329,14 @@ export function GuestsScreen() {
           closeDetail();
         }}
       />
-      <GuestExportButton />
+      <GuestExportButton listSearch={search} listFilter={filter} />
+      {data?.role === "ADMIN" && !after.content?.management && !app.isDemo ? (
+        <Text style={styles.small}>
+          {after.loading
+            ? "Carregando seleção do Airbnb…"
+            : "Não foi possível consultar a seleção do Airbnb."}
+        </Text>
+      ) : null}
       <Button
         secondary
         title="Enviar todos os convites"
@@ -616,6 +641,15 @@ export function GuestsScreen() {
                 <Tag>{unit.name}</Tag>
               ) : null}
               {g.is_child ? <Tag tone="child">Criança</Tag> : null}
+              {hasAirbnbTag(data?.role, g.id, airbnbIds) ? (
+                <View
+                  {...(Platform.OS === "web"
+                    ? { dataSet: { systemTag: "airbnb" } }
+                    : {})}
+                >
+                  <Tag>Airbnb</Tag>
+                </View>
+              ) : null}
               <GuestNoteIndicator guest={g} />
               {data?.checkins.some((c) => c.guest_id === g.id && !c.local) ? (
                 <Tag tone="confirmed">Presente</Tag>

@@ -109,7 +109,7 @@ for (const width of [320, 375, 390, 768, 1280])
       labels.indexOf("Enviar todos os convites"),
     );
     await trigger(page).click();
-    await expect(filters(page).getByRole("checkbox")).toHaveCount(12);
+    await expect(filters(page).getByRole("checkbox")).toHaveCount(13);
     await expect(
       filters(page).getByRole("button", { name: "Continuar", exact: true }),
     ).toBeDisabled();

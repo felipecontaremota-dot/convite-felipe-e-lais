@@ -27,6 +27,9 @@ import {
   type ExportFilter,
 } from "./guestExportFilters";
 import { guestPdfRows } from "./guestPdfData";
+import { useAfter } from "../after/AfterProvider";
+import { selectedAirbnbGuests } from "./airbnbTag";
+import { listGuests } from "./adminDomain";
 
 const paths = {
   download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
@@ -47,11 +50,15 @@ function Icon({ kind }: { kind: keyof typeof paths }) {
     </Svg>
   );
 }
-export function GuestExportButton() {
+type ListScope = { listSearch?: string; listFilter?: string };
+export function GuestExportButton(props: ListScope) {
   const app = useApp();
-  return <ScopedGuestExport key={`${app.scope}:${app.data?.role}`} />;
+  return (
+    <ScopedGuestExport key={`${app.scope}:${app.data?.role}`} {...props} />
+  );
 }
-function ScopedGuestExport() {
+function ScopedGuestExport({ listSearch = "", listFilter = "ALL" }: ListScope) {
+  const after = useAfter();
   const { width } = useWindowDimensions();
   const [step, setStep] = useState<"filters" | "format">("filters");
   const [selected, setSelected] = useState<ExportFilter[]>([]);
@@ -92,11 +99,30 @@ function ScopedGuestExport() {
     return null;
   const source =
     app.data!.role === "ADMIN"
-      ? app.data!
+      ? {
+          ...app.data!,
+          airbnb_guest_ids: selectedAirbnbGuests(app.data?.role, after.content),
+        }
       : exportData?.scope === app.scope
         ? exportData.data
         : null;
-  const rows = source ? filteredGuestExportRows(source, selected) : [];
+  const airbnbReady =
+    app.data?.role !== "ADMIN" || app.isDemo || !!after.content?.management;
+  const excelSource =
+    source?.role === "ADMIN"
+      ? {
+          ...source,
+          guests: listGuests(
+            source,
+            listSearch,
+            listFilter,
+            source.airbnb_guest_ids,
+          ),
+        }
+      : source;
+  const rows = excelSource
+    ? filteredGuestExportRows(excelSource, selected)
+    : [];
   // Notes already authorized in the operational snapshot; the restricted export
   // RPC deliberately does not return them or contact/access credentials.
   const snapshotNotes = new Map(
@@ -154,7 +180,7 @@ function ScopedGuestExport() {
     const scope = app.scope;
     const role = app.data!.role;
     try {
-      if (!source || (format === "xlsx" && !rows.length))
+      if (!source || (format === "xlsx" && (!rows.length || !airbnbReady)))
         throw Error("Nenhum convidado encontrado para exportação.");
       const date = new Date();
       const blob =
@@ -205,7 +231,13 @@ function ScopedGuestExport() {
         }
         onPress={() => {
           setError("");
-          setSelected([]);
+          setSelected(
+            listFilter === "AIRBNB"
+              ? ["Airbnb"]
+              : listFilter !== "ALL" || listSearch
+                ? ["Todos"]
+                : [],
+          );
           setStep("filters");
           setOpen(true);
           if (app.data?.role === "CEREMONIALIST") void loadExport();
@@ -273,6 +305,27 @@ function ScopedGuestExport() {
               <Text style={styles.text}>
                 Selecione quais convidados deseja incluir no arquivo.
               </Text>
+              {app.data?.role === "ADMIN" ? (
+                <Text style={styles.small}>
+                  O Excel respeita também a busca e o filtro da tela. O PDF
+                  mantém os filtros deste diálogo, exceto Airbnb.
+                </Text>
+              ) : null}
+              {!airbnbReady ? (
+                <>
+                  <Text style={styles.small}>
+                    Aguarde a seleção do Airbnb para exportar o Excel.
+                  </Text>
+                  <Button
+                    secondary
+                    title="Atualizar seleção do Airbnb"
+                    disabled={after.loading}
+                    onPress={() => {
+                      void after.refresh();
+                    }}
+                  />
+                </>
+              ) : null}
               <View
                 style={{
                   flexDirection: width >= 700 ? "row" : "column",
@@ -281,18 +334,23 @@ function ScopedGuestExport() {
               >
                 {exportFilterColumns.map((column, index) => (
                   <View key={index} style={{ flex: 1, gap: 8, minWidth: 0 }}>
-                    {column.map((label) => (
-                      <Toggle
-                        key={label}
-                        label={label}
-                        value={selected.includes(label)}
-                        onChange={() =>
-                          setSelected((current) =>
-                            toggleExportFilter(current, label),
-                          )
-                        }
-                      />
-                    ))}
+                    {column
+                      .filter(
+                        (label) =>
+                          label !== "Airbnb" || app.data?.role === "ADMIN",
+                      )
+                      .map((label) => (
+                        <Toggle
+                          key={label}
+                          label={label}
+                          value={selected.includes(label)}
+                          onChange={() =>
+                            setSelected((current) =>
+                              toggleExportFilter(current, label),
+                            )
+                          }
+                        />
+                      ))}
                   </View>
                 ))}
               </View>
@@ -322,7 +380,12 @@ function ScopedGuestExport() {
           ) : (
             <>
               <Text style={styles.text}>
-                {rows.length} convidados serão exportados.
+                {rows.length} convidados serão exportados
+                {app.data?.role === "ADMIN" &&
+                (selected.includes("Airbnb") || listFilter === "AIRBNB")
+                  ? " no Excel"
+                  : ""}
+                .
               </Text>
               <View
                 style={{ flexDirection: "row", gap: 10, alignItems: "center" }}
@@ -332,7 +395,7 @@ function ScopedGuestExport() {
                   <Button
                     title={busy ? "Gerando Excel…" : "Excel (.xlsx)"}
                     onPress={() => generate("xlsx")}
-                    disabled={busy || !rows.length}
+                    disabled={busy || !rows.length || !airbnbReady}
                   />
                 </View>
               </View>

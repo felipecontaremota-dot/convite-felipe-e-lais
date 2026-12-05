@@ -19,6 +19,10 @@ export function guestPdfRows(
   selected: ExportFilter[],
 ): GuestPdfRow[] {
   if (!canExportGuests(data.role)) throw Error("Exportação não autorizada.");
+  // Airbnb is administrative Excel metadata, never a new PDF inclusion rule.
+  const ordinary = selected.filter((filter) => filter !== "Airbnb");
+  const pdfFilters: ExportFilter[] =
+    selected.includes("Airbnb") && !ordinary.length ? ["Todos"] : ordinary;
   const event = data.event.id;
   const rsvps = new Map(
     data.rsvps.filter((r) => r.event_id === event).map((r) => [r.guest_id, r]),
@@ -37,7 +41,7 @@ export function guestPdfRows(
       // matching by name (homonyms must retain their own family and observation).
       .filter(
         (g) =>
-          filteredGuestExportRows({ ...data, guests: [g] }, selected).length >
+          filteredGuestExportRows({ ...data, guests: [g] }, pdfFilters).length >
           0,
       )
       .sort((a, b) =>

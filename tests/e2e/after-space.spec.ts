@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { TestPostgres } from "../support/postgres";
 import { ticketFixture } from "../support/ticket-fixture";
+import { readSheet } from "read-excel-file/node";
+import { readPdf } from "../support/pdf";
 const db = new TestPostgres();
 let f: ReturnType<typeof ticketFixture>;
 const values = () => ({
@@ -33,7 +35,7 @@ test.afterAll(() => db.stop());
 async function backend(
   page: Page,
   uid: string,
-  fail: boolean | "malformed" = false,
+  fail: boolean | "malformed" | "after" = false,
   reverseGuests = false,
 ) {
   const enc = (v: unknown) =>
@@ -63,6 +65,8 @@ async function backend(
       else if (path.startsWith("/rest/v1/rpc/")) {
         const fn = path.split("/").at(-1)!;
         calls.push({ fn, args });
+        if (fail === "after" && fn === "after_snapshot")
+          throw Error("controlled After outage");
         if (fail === true && fn === "guest_activity_history")
           throw Error("controlled outage");
         data =
@@ -571,4 +575,205 @@ test("After guest search stays alphabetical with reversed backend order and pres
   ).toBeChecked();
   await page.keyboard.press("Escape");
   expect(current().management.guest_ids).toEqual([f.a.id]);
+});
+
+for (const width of [320, 1280])
+  test(`ADMIN Airbnb tag, combined Excel filters and private print/PDF at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    save({
+      ...values(),
+      name: "Outro nome",
+      release_at: "2099-01-01T00:00:00Z",
+    });
+    const before = current();
+    await admin(page);
+    await page.getByRole("link", { name: "Convidados", exact: true }).click();
+    const row = page.locator(`[data-guest-row="${f.a.id}"]`);
+    await expect(row.locator('[data-system-tag="airbnb"]')).toHaveText(
+      "Airbnb",
+    );
+    await expect(
+      page.locator(`[data-guest-row="${f.b.id}"] [data-system-tag="airbnb"]`),
+    ).toHaveCount(0);
+    await row.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: `/tmp/airbnb-tags-${width}.png`,
+      animations: "disabled",
+    });
+    await page.emulateMedia({ media: "print", reducedMotion: "reduce" });
+    await expect(row.locator('[data-system-tag="airbnb"]')).toHaveCSS(
+      "display",
+      "none",
+    );
+    await expect(
+      row.getByRole("button", {
+        name: `Abrir ficha de ${f.a.name}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.emulateMedia({ media: "screen", reducedMotion: "reduce" });
+    await page
+      .getByLabel("Filtrar convidados", { exact: true })
+      .selectOption("AIRBNB");
+    await expect(page.locator("[data-guest-row]")).toHaveCount(1);
+    await page
+      .getByLabel("Buscar pessoa ou família", { exact: true })
+      .fill(f.a.name);
+    await expect(page.locator("[data-guest-row]")).toHaveCount(1);
+    await page
+      .getByRole("button", { name: "Baixar lista de convidados", exact: true })
+      .click();
+    const choices = page.getByRole("dialog", {
+      name: "Filtrar lista de convidados",
+      exact: true,
+    });
+    await expect(
+      choices.getByRole("checkbox", { name: "Airbnb", exact: true }),
+    ).toBeChecked();
+    await choices
+      .getByRole("checkbox", { name: "Confirmados", exact: true })
+      .click();
+    await choices
+      .getByRole("button", { name: "Continuar", exact: true })
+      .click();
+    const formats = page.getByRole("dialog", {
+      name: "Baixar lista de convidados",
+      exact: true,
+    });
+    const excelPromise = page.waitForEvent("download");
+    await formats
+      .getByRole("button", { name: "Excel (.xlsx)", exact: true })
+      .click();
+    const sheet = await readSheet(
+      (await (await excelPromise).path())!,
+      "Convidados",
+    );
+    expect(sheet).toHaveLength(6);
+    expect(sheet[5][1]).toBe(f.a.name);
+    expect(sheet[5][3]).toContain("Airbnb");
+    // PDF retains the original eligibility and does not carry the screen's private filter.
+    await page
+      .getByRole("button", { name: "Baixar lista de convidados", exact: true })
+      .click();
+    await choices
+      .getByRole("button", { name: "Continuar", exact: true })
+      .click();
+    const pdfPromise = page.waitForEvent("download");
+    await formats
+      .getByRole("button", { name: "PDF (.pdf)", exact: true })
+      .click();
+    const file = await pdfPromise;
+    const fs = await import("node:fs/promises");
+    const pages = await readPdf(
+      new Uint8Array(await fs.readFile((await file.path())!)),
+    );
+    const text = pages.map((p) => p.text).join(" ");
+    expect(text).not.toContain("Airbnb");
+    expect(text).toContain(f.a.name);
+    expect(text).toContain(f.b.name);
+    expect(current()).toEqual(before);
+  });
+
+test("ADMIN selection changes update derived tags without creating a separate classification", async ({
+  page,
+}) => {
+  await admin(page);
+  await page.getByRole("link", { name: "Convidados", exact: true }).click();
+  await expect(page.locator('[data-system-tag="airbnb"]')).toHaveCount(1);
+  await page.getByRole("link", { name: "Airbnb", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Configurar espaço", exact: true })
+    .click();
+  const editor = page.getByRole("dialog", {
+    name: "Configurar espaço",
+    exact: true,
+  });
+  await editor.getByRole("checkbox", { name: new RegExp(f.a.name) }).click();
+  await editor.getByRole("checkbox", { name: new RegExp(f.b.name) }).click();
+  await editor
+    .getByRole("button", { name: "Salvar configuração", exact: true })
+    .click();
+  await expect(editor).toHaveCount(0);
+  await page.getByRole("link", { name: "Convidados", exact: true }).click();
+  await expect(
+    page.locator(`[data-guest-row="${f.a.id}"] [data-system-tag="airbnb"]`),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .locator(`[data-guest-row="${f.b.id}"] [data-system-tag="airbnb"]`)
+      .filter({ visible: true }),
+  ).toHaveCount(1);
+  await page.reload();
+  await expect(
+    page
+      .locator(`[data-guest-row="${f.b.id}"] [data-system-tag="airbnb"]`)
+      .filter({ visible: true }),
+  ).toHaveCount(1);
+  await page
+    .getByLabel("Filtrar convidados", { exact: true })
+    .selectOption("AIRBNB");
+  await expect(page.locator("[data-guest-row]")).toHaveCount(1);
+  expect(current().management.guest_ids).toEqual([f.b.id]);
+});
+
+test("Airbnb lookup failure blocks incomplete Excel without blocking existing PDF", async ({
+  page,
+}) => {
+  await backend(page, f.admin, "after");
+  await page.goto("/login");
+  await page.getByLabel("E-mail", { exact: true }).fill("fixture@example.test");
+  await page.getByLabel("Senha", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL(/\/painel$/);
+  await page.getByRole("link", { name: "Convidados", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Baixar lista de convidados", exact: true })
+    .click();
+  const choices = page.getByRole("dialog", {
+    name: "Filtrar lista de convidados",
+    exact: true,
+  });
+  await expect(choices).toContainText("Aguarde a seleção do Airbnb");
+  await choices.getByRole("checkbox", { name: "Todos", exact: true }).click();
+  await choices.getByRole("button", { name: "Continuar", exact: true }).click();
+  const formats = page.getByRole("dialog", {
+    name: "Baixar lista de convidados",
+    exact: true,
+  });
+  await expect(
+    formats.getByRole("button", { name: "Excel (.xlsx)", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    formats.getByRole("button", { name: "PDF (.pdf)", exact: true }),
+  ).toBeEnabled();
+});
+
+test("Guests and CEREMONIALIST do not receive the Airbnb selection or export option", async ({
+  page,
+}) => {
+  const guestContent = db.rpc(f.owner, "after_snapshot", { p_event: f.event });
+  expect(guestContent.management).toBeUndefined();
+  expect(db.rpc(f.staff, "after_snapshot", { p_event: f.event })).toBeNull();
+  await backend(page, f.staff);
+  await page.goto("/login");
+  await page.getByLabel("E-mail", { exact: true }).fill("fixture@example.test");
+  await page.getByLabel("Senha", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.goto("/dia-do-evento");
+  const trigger = page.getByRole("button", {
+    name: "Baixar lista de convidados",
+    exact: true,
+  });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("checkbox", { name: "Airbnb", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByRole("checkbox")).toHaveCount(12);
+  await expect(page.locator('[data-system-tag="airbnb"]')).toHaveCount(0);
 });
