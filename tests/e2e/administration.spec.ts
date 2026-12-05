@@ -673,6 +673,7 @@ test("party filters use active promotions, ordered options and the existing name
     "Padrinhos",
     "Madrinhas",
     "Padrinhos e madrinhas",
+    "Airbnb",
     "Confirmados",
     "Não irão",
     "Pendentes",
