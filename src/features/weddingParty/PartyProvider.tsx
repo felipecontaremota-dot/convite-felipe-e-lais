@@ -7,6 +7,7 @@ import type { PartyState } from "./types";
 const Context = createContext<{
   state: PartyState;
   loading: boolean;
+  ready: boolean;
   refresh: () => Promise<unknown>;
   respond: (action: "ACCEPT" | "COMPLETE") => Promise<void>;
 } | null>(null);
@@ -50,6 +51,7 @@ export function PartyProvider({ children }: { children: ReactNode }) {
       value={{
         state,
         loading: eligible && query.isPending,
+        ready: !!eligible && !query.isPending && !query.isError,
         refresh: query.refetch,
         respond,
       }}

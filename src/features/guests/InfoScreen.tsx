@@ -5,6 +5,8 @@ import { Card, Screen, styles } from "../../components/ui";
 import { useApp } from "../../lib/AppProvider";
 import { theme } from "../../theme/tokens";
 import { canAccess } from "../../utils/security";
+import { useParty } from "../weddingParty/PartyProvider";
+import { informationAttire } from "./informationAttire";
 
 const infoStyles = StyleSheet.create({
   reading: { width: "100%", maxWidth: 780, alignSelf: "center", gap: 16 },
@@ -78,7 +80,13 @@ function Topic({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 export function InfoScreen() {
-  const role = useApp().data?.role;
+  const app = useApp();
+  const role = app.data?.role;
+  const party = useParty();
+  const attire = informationAttire(
+    app.data?.profile_confirmation?.guest_id,
+    party.state.promotion,
+  );
   return (
     <Screen
       section={role === "CEREMONIALIST" ? "ceremonial" : "guest"}
@@ -167,7 +175,17 @@ export function InfoScreen() {
               <Bold>confirmou, garantiu seu lugar na nossa celebração!</Bold> 🥳
             </Paragraph>
           </Topic>
-          <Topic title="📱 4. MANTENHA SEUS DADOS ATUALIZADOS!">
+          {role !== "GUEST" || party.ready ? (
+            <Topic title={attire.title}>
+              <Paragraph>{attire.introduction}</Paragraph>
+              <Paragraph>
+                {attire.description.map((part, index) =>
+                  part.bold ? <Bold key={index}>{part.text}</Bold> : part.text,
+                )}
+              </Paragraph>
+            </Topic>
+          ) : null}
+          <Topic title="📱 5. MANTENHA SEUS DADOS ATUALIZADOS!">
             <Paragraph>
               Dá uma passadinha na tela{" "}
               <InfoLink href="/perfil">&quot;Perfil&quot;</InfoLink> e confira
@@ -179,7 +197,7 @@ export function InfoScreen() {
               recadinhos da noiva, né?! 😂💌
             </Paragraph>
           </Topic>
-          <Topic title="📲 5. NOSSO CONVITE TAMBÉM VIRA UM APP!">
+          <Topic title="📲 6. NOSSO CONVITE TAMBÉM VIRA UM APP!">
             <Paragraph>
               Simmm! Nosso convite é tão especial que você pode até instalar no
               seu celular! 😍
@@ -212,7 +230,7 @@ export function InfoScreen() {
               </Text>
             </Paragraph>
           </Topic>
-          <Topic title="🥂 6. E, POR ÚLTIMO, MAS NÃO MENOS IMPORTANTE: DIVIRTA-SE!">
+          <Topic title="🥂 7. E, POR ÚLTIMO, MAS NÃO MENOS IMPORTANTE: DIVIRTA-SE!">
             <Paragraph>Essa é a nossa regra favorita! 💃🕺</Paragraph>
             <Paragraph>
               Venha com o coração leve, a alegria lá em cima e muita disposição
