@@ -1,4 +1,5 @@
 import { deliverTenDay, scheduleTenDay, tenDayAdminHandler } from "./ten-day.ts";
+import { thanksHandler } from "./checkin-thanks.ts";
 import {
   cors,
   eventAdmin,
@@ -22,6 +23,10 @@ export function dispatchHandler(
     }
     // Route only the explicit campaign action; original message delivery stays unchanged.
     const probe = await request.clone().json().catch(() => null);
+    if (probe?.checkin_thanks || probe?.checkin_thanks_tick) {
+      try { return await thanksHandler()(request, probe); }
+      catch { return json({ error: "thanks operation failed" }, 503); }
+    }
     if (probe?.ten_day) {
       try { return await tenDayAdminHandler()(request, probe); }
       catch { return json({ error: "reminder operation failed" }, 503); }

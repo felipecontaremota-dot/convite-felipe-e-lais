@@ -3,6 +3,7 @@ import {
   PortalReminderToggle,
 } from "./portal/AdminModalSettings";
 import { TenDayReminder } from "./TenDayReminder";
+import { CheckinThanks } from "./CheckinThanks";
 import { useState } from "react";
 import { Text } from "react-native";
 import {
@@ -87,6 +88,7 @@ export function RulesScreen() {
           <ScheduledNotifications />
         )}
         <TenDayReminder />
+        <CheckinThanks />
         <Text style={styles.heading}>Lembretes relativos ao casamento</Text>
         {app.data?.rules.map((r) => (
           <RuleEditor key={r.id} rule={r} />

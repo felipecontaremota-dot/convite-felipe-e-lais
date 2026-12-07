@@ -50,6 +50,7 @@ export class TestPostgres {
   async start(
     baseline:
       | "pre-planning"
+      | "pre-checkin-thanks"
       | "pre-activity"
       | "pre-reminder"
       | "pre-after"
@@ -125,6 +126,7 @@ export class TestPostgres {
             f.endsWith(".sql") &&
             !f.endsWith("_notification_scheduler.sql") &&
             (baseline === "main" ||
+              (baseline === "pre-checkin-thanks" && f < "20261207192400") ||
               (baseline === "pre-portal-reminders"
                 ? f < portalCutoff!
                 : baseline === "pre-after"
