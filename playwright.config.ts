@@ -57,7 +57,7 @@ export default defineConfig({
     },
     {
       name: "webkit-tickets",
-      testMatch: ["ticket-devices.spec.ts"],
+      testMatch: ["ticket-devices.spec.ts", "camera-capture.spec.ts"],
       use: {
         browserName: "webkit",
         baseURL: "http://127.0.0.1:8083",

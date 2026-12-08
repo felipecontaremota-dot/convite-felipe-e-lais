@@ -74,6 +74,7 @@ export function CameraScanner({
         >
           <CameraView
             facing="back"
+            autofocus="on"
             style={{
               width: "100%",
               height: 280,
