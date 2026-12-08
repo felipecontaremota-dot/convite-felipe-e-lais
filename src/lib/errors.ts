@@ -28,6 +28,13 @@ export class SyncError extends AppError {
     super(message, "SYNC");
   }
 }
+export function guestDeletionError(code: string): string | null {
+  if (code === "23503")
+    return "Não foi possível excluir porque ainda há vínculos que precisam ser preservados. Solicite uma verificação técnica antes de tentar novamente.";
+  if (["55P03", "40P01", "57014"].includes(code))
+    return "Outra operação está atualizando os dados. Aguarde alguns instantes, atualize a lista e tente excluir novamente.";
+  return null;
+}
 export function administrativeError(message: string): string | null {
   if (message.includes("planning_duplicate_supplier"))
     return "Já existe um fornecedor ativo com esse nome ou CPF/CNPJ. Reutilize o cadastro existente.";

@@ -5,6 +5,7 @@ import { validMessageId } from "../features/messages/recipients";
 import { supabase, eventId } from "../lib/supabase";
 import {
   administrativeError,
+  guestDeletionError,
   AppError,
   AuthError,
   NetworkError,
@@ -23,6 +24,18 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
     );
   const { data, error } = await supabase.rpc(fn, args);
   if (error) {
+    const deletingGuest =
+      fn === "admin_action" &&
+      ["GUEST_DELETE", "GUEST_DELETE_BATCH"].includes(String(args.p_action));
+    if (deletingGuest) {
+      // Technical code only: no payload, names, contacts, credentials or SQL detail.
+      console.warn("guest_deletion_failed", {
+        action: args.p_action,
+        code: error.code,
+      });
+      const message = guestDeletionError(error.code);
+      if (message) throw new AppError(message, error.code);
+    }
     if (
       error.message.includes("Failed to fetch") ||
       error.message.includes("Network")

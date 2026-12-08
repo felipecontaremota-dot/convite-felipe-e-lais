@@ -192,3 +192,131 @@ test("CEREMONIALIST has neither section nor email management permission", async 
     thanksRpc(db, f.staff, "checkin_thanks_admin", f.event),
   ).toThrow();
 });
+
+for (const width of [320, 1280])
+  test(`ADMIN deletes guest with ${width === 320 ? "pending" : "accepted"} thanks and preserves history at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const name = `Exclusão agradecimento ${width}`;
+    const guest = f.action("GUEST_CREATE", {
+      name,
+      email: "deletion@example.test",
+    });
+    db.sql(
+      `update notification_private.thanks_settings set enabled=true;update rsvps set status='CONFIRMED' where guest_id='${guest.id}';`,
+    );
+    const { randomUUID } = await import("node:crypto");
+    db.rpc(f.staff, "app_mutate", {
+      p_event: f.event,
+      p_type: "CHECKIN_CREATE",
+      p_mutation: randomUUID(),
+      p_payload: { guest_id: guest.id, method: "MANUAL" },
+    });
+    const job = db
+      .sql(
+        `select id from notification_jobs where guest_id='${guest.id}' and checkin_thanks;`,
+      )
+      .trim();
+    if (width === 1280)
+      db.sql(
+        `update notification_jobs set status='sent',attempts=1 where id='${job}';update notification_private.thanks_context set accepted_at=now() where job_id='${job}';insert into delivery_attempts(event_id,job_id,status,provider,provider_id) values('${f.event}','${job}','sent','resend','browser-mocked-provider');`,
+      );
+    const calls = await login(page, f.admin);
+    await page.getByRole("link", { name: "Convidados", exact: true }).click();
+    await page
+      .getByRole("button", { name: `Excluir convidado ${name}`, exact: true })
+      .click();
+    const confirmation = page.getByRole("dialog").last();
+    await confirmation
+      .getByRole("button", { name: "Excluir", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: `Abrir ficha de ${name}`, exact: true }),
+    ).toHaveCount(0);
+    expect(
+      db.sql(`select count(*) from guests where id='${guest.id}';`).trim(),
+    ).toBe("0");
+    expect(
+      db
+        .sql(`select count(*) from checkins where guest_id='${guest.id}';`)
+        .trim(),
+    ).toBe("0");
+    expect(
+      db.sql(`select status from notification_jobs where id='${job}';`).trim(),
+    ).toBe(width === 320 ? "skipped" : "sent");
+    if (width === 1280)
+      expect(
+        db
+          .sql(
+            `select provider_id from delivery_attempts where job_id='${job}';`,
+          )
+          .trim(),
+      ).toBe("browser-mocked-provider");
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: `Abrir ficha de ${name}`, exact: true }),
+    ).toHaveCount(0);
+    expect(
+      calls.some(
+        (c) => c.fn === "dispatch" && c.args.checkin_thanks === "TEST",
+      ),
+    ).toBe(false);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+test("guest deletion reports a safe known cause and logs only action/code", async ({
+  page,
+}) => {
+  const guest = f.action("GUEST_CREATE", {
+    name: "Erro de exclusão controlado",
+  });
+  const warnings: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "warning") warnings.push(m.text());
+  });
+  await login(page, f.admin);
+  await page.route("**/rest/v1/rpc/admin_action", (route) => {
+    if (route.request().postDataJSON()?.p_action === "GUEST_DELETE")
+      return route.fulfill({
+        status: 409,
+        json: {
+          code: "23503",
+          message: "thanks_context_event_id_guest_id_fkey",
+          details: "private@example.test",
+        },
+      });
+    return route.fallback();
+  });
+  await page.getByRole("link", { name: "Convidados", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Excluir convidado Erro de exclusão controlado",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("dialog")
+    .last()
+    .getByRole("button", { name: "Excluir", exact: true })
+    .click();
+  await expect(
+    page.getByText(/Não foi possível excluir porque ainda há vínculos/).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/thanks_context|private@example.test/),
+  ).toHaveCount(0);
+  expect(
+    warnings.some(
+      (w) => w.includes("guest_deletion_failed") && w.includes("23503"),
+    ),
+  ).toBe(true);
+  expect(warnings.join(" ")).not.toMatch(/thanks_context|private@example.test/);
+  expect(
+    db.sql(`select count(*) from guests where id='${guest.id}';`).trim(),
+  ).toBe("1");
+});
